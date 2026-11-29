@@ -48,6 +48,10 @@ class MessageTests(SimpleTestCase):
         # Va como pie de foto: Telegram corta en 1024 caracteres.
         self.assertLess(len(text), 1024)
 
+    @override_settings(SITE_URL="aviones.example:8443")
+    def test_site_link_gets_https_when_site_url_has_no_scheme(self):
+        self.assertIn("https://aviones.example:8443/", format_alert_message(build_alert(make_aircraft(), CNA)))
+
     @override_settings(SITE_URL="")
     def test_no_site_link_without_site_url(self):
         text = format_alert_message(build_alert(make_aircraft(), CNA))

@@ -61,9 +61,12 @@ def flightradar_url(alert):
 
 def site_url(alert):
     """Enlace a nuestra web con la aeronave seleccionada, o None si no hay SITE_URL."""
-    if not settings.SITE_URL:
+    base = settings.SITE_URL
+    if not base:
         return None
-    return f"{settings.SITE_URL}/{quote(str(alert['hex']))}"
+    if "://" not in base:
+        base = "https://" + base
+    return f"{base}/{quote(str(alert['hex']))}"
 
 
 def _integer(value):
