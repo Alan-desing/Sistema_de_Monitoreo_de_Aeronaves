@@ -114,6 +114,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "login": "10/min",
+        "guest": "20/min",
     },
 }
 
@@ -134,6 +135,11 @@ INITIAL_CONFIG = {
     "telegram_chat_id": os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
 }
 
+# Acceso de visitantes (entrar sin cuenta, solo para mirar el mapa). Es el
+# interruptor general: si está en false nadie puede entrar como visitante,
+# aunque el administrador lo active en Configuración.
+GUEST_ACCESS_ALLOWED = env_bool("GUEST_ACCESS_ENABLED", False)
+
 # Permite levantar la web sin consultar adsb.fi (p. ej. para depurar).
 MONITOR_ENABLED = env_bool("MONITOR_ENABLED", True)
 
@@ -141,6 +147,12 @@ ADSBFI_USER_AGENT = (
     os.environ.get("ADSBFI_USER_AGENT", "").strip()
     or "avion-monitor/0.1 (monitor privado de aeronaves)"
 )
+
+# Versión instalada: carpeta .git del proyecto (en Docker se monta en solo
+# lectura) y repositorio de GitHub contra el que se compara. GITHUB_REPO vacío
+# = no consultar GitHub.
+REPO_GIT_DIR = os.environ.get("REPO_GIT_DIR", "").strip() or str(BASE_DIR.parent / ".git")
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "Alan-desing/Sistema_de_Monitoreo_de_Aeronaves").strip().strip("/")
 
 LOGGING = {
     "version": 1,

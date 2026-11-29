@@ -18,15 +18,16 @@ Sistema privado que muestra en un mapa, en tiempo real, las aeronaves con transp
 3. [Uso](#uso)
 4. [Telegram](#telegram)
 5. [Zona de alerta y archivos OpenAir](#zona-de-alerta-y-archivos-openair)
-6. [Configuración inicial (.env)](#configuración-inicial-env)
-7. [Comandos útiles](#comandos-útiles)
-8. [Cómo funciona](#cómo-funciona)
-9. [Fuente de datos: adsb.fi](#fuente-de-datos-adsbfi)
-10. [Estructura del proyecto](#estructura-del-proyecto)
-11. [API y WebSocket](#api-y-websocket)
-12. [Solución de problemas](#solución-de-problemas)
-13. [Seguridad](#seguridad)
-14. [Atribuciones y condiciones de uso](#atribuciones-y-condiciones-de-uso)
+6. [Acceso de visitantes](#acceso-de-visitantes)
+7. [Configuración inicial (.env)](#configuración-inicial-env)
+8. [Comandos útiles](#comandos-útiles)
+9. [Cómo funciona](#cómo-funciona)
+10. [Fuente de datos: adsb.fi](#fuente-de-datos-adsbfi)
+11. [Estructura del proyecto](#estructura-del-proyecto)
+12. [API y WebSocket](#api-y-websocket)
+13. [Solución de problemas](#solución-de-problemas)
+14. [Seguridad](#seguridad)
+15. [Atribuciones y condiciones de uso](#atribuciones-y-condiciones-de-uso)
 
 ---
 
@@ -86,7 +87,7 @@ El superusuario creado con `createsuperuser` es siempre administrador. Los roles
 ### Mapa
 
 - Muestra el área de cobertura (círculo punteado) y la **zona de alerta en rojo**.
-- El zoom mínimo se ajusta al **radio de la consulta**: solo se puede alejar hasta ver el área de cobertura con un margen de 15 %, y no se puede desplazar fuera de ella. El zoom va en saltos enteros, ya que con zoom fraccionario Leaflet deja líneas visibles entre teselas; por eso a veces la vista mínima es algo más grande que el área.
+- Al abrir muestra el área de cobertura con un margen de 15 %, y después se puede mover y alejar libremente (zoom mínimo 4, sin pasar de los polos). Las aeronaves se ven solo dentro del **radio de la consulta**. El zoom va en saltos enteros, ya que con zoom fraccionario Leaflet deja líneas visibles entre teselas.
 - Cada aeronave es un avión orientado según su rumbo:
   - **azul**: en vuelo, fuera de la zona;
   - **rojo**: dentro de la zona;
@@ -134,6 +135,7 @@ Los usuarios registrados no ven esta pantalla y la API rechaza sus pedidos.
 | Frecuencia de actualización | En segundos, mínimo 2. Con 5 s alcanza para aviones de línea; menos solo adelanta el aviso unos segundos y consulta más seguido a un servicio gratuito. |
 | Radio de la consulta y del mapa | En NM, no menor que el radio de la zona y como máximo 250 (límite de adsb.fi). |
 | Telegram | Token del bot y chat id del grupo; se configuran juntos. El token se muestra enmascarado. |
+| Aviso de temperatura | Activado o no, y el límite en °C (entre 40 y 95). Ver [Sistema](#sistema-administrador). |
 
 ## Telegram
 
@@ -255,6 +257,29 @@ DC 5.4
 *
 ```
 
+## Acceso de visitantes
+
+Permite que la pantalla de ingreso muestre el botón **Entrar como visitante**: se entra sin cuenta y solo se puede **mirar el mapa** (aeronaves, zona y alertas en pantalla). Un visitante no ve ni puede cambiar la configuración ni los usuarios.
+
+Se habilita en dos lugares, y hacen falta **los dos**:
+
+1. En el `.env`: `GUEST_ACCESS_ENABLED=true` (y recrear el contenedor del backend). Es el interruptor general: con `false` nadie puede entrar como visitante.
+2. En **Configuración → Acceso de visitantes**: el administrador lo activa o desactiva cuando quiere.
+
+La protección es del backend, no solo del botón: si el acceso no está habilitado, `POST /api/auth/guest/` responde 403. Se comprueba en cada pedido y al abrir el WebSocket, así que al desactivarlo los visitantes que estaban mirando se desconectan en el momento y vuelven a la pantalla de ingreso.
+
+## Sistema (administrador)
+
+La pantalla **Sistema** muestra cómo está el equipo donde corre el monitor (la Raspberry Pi): temperatura del procesador, memoria en uso, espacio en disco y hace cuánto está encendido. Se actualiza sola cada 15 segundos. Los datos son del equipo, no del contenedor (se leen de `/sys/class/thermal`, `/proc` y el disco del volumen de datos). Si el equipo no informa la temperatura, se muestra «No disponible».
+
+**Versión:** muestra el commit instalado (con su mensaje y fecha) y cuántos cambios hay en GitHub que todavía no tiene, con un enlace para ver qué cambió. El commit se lee de la carpeta `.git` del proyecto, que `docker-compose.yml` monta en el backend en solo lectura (no hace falta git dentro del contenedor). La comparación la hace el backend con la API pública de GitHub (repositorio `GITHUB_REPO`) y la guarda 15 minutos, para no pasar el límite de 60 consultas por hora sin token. Para actualizar, en la Pi: `git pull` y `docker compose up -d --build`.
+
+**Aviso de temperatura** (en Configuración): si está activado, el backend revisa la temperatura cada minuto y manda un mensaje al grupo de Telegram cuando pasa el límite (por defecto 75 °C, se puede elegir entre 40 y 95 °C). Para no hacer spam:
+
+- avisa recién con **dos lecturas seguidas** por encima del límite (un pico suelto no cuenta);
+- manda **un solo** aviso por episodio, y uno más cuando la temperatura baja **5 °C** por debajo del límite;
+- entre dos avisos de calor pasa **al menos una hora**.
+
 ## Configuración inicial (.env)
 
 Docker Compose pasa el archivo `.env` al backend; **nunca se copia dentro de la imagen**. Contiene secretos (la clave de Django y el token del bot): no compartirlo ni subirlo a un repositorio (ya está en `.gitignore`).
@@ -267,9 +292,11 @@ Docker Compose pasa el archivo `.env` al backend; **nunca se copia dentro de la 
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Direcciones desde donde se usa la web. | `http://localhost:5173,http://127.0.0.1:5173` |
 | `TZ` | Zona horaria de los mensajes de alerta. | `America/Argentina/Buenos_Aires` |
 | `SITE_URL` | Dirección pública de la web; el aviso de Telegram enlaza a la aeronave en el mapa. Vacía: la última `https://` de `DJANGO_CSRF_TRUSTED_ORIGINS`. | vacía |
+| `GUEST_ACCESS_ENABLED` | `true` permite el acceso de visitantes (ver [Acceso de visitantes](#acceso-de-visitantes)). Con `false` nadie puede entrar sin cuenta, aunque esté activado en Configuración. | `false` |
 | `LOG_LEVEL` | Nivel del log (`DEBUG`, `INFO`, `WARNING`…). | `INFO` |
 | `MONITOR_ENABLED` | `false` levanta la web sin consultar adsb.fi (para depurar). | `true` |
 | `ADSBFI_USER_AGENT` | Identificación que se envía a adsb.fi. | `avion-monitor/0.1 (monitor privado de aeronaves)` |
+| `GITHUB_REPO` | Repositorio de GitHub con el que se compara la versión instalada (pantalla Sistema). Vacío = no consultar. | `Alan-desing/Sistema_de_Monitoreo_de_Aeronaves` |
 | `ZONE_NAME`, `ZONE_LAT`, `ZONE_LON`, `ZONE_RADIUS_NM`, `ZONE_FLOOR_M`, `ZONE_CEILING_M` | Zona de alerta inicial. | ALERTA CNA 10KM |
 | `POLL_INTERVAL_S` | Frecuencia inicial de consulta (s, mínimo 2). | `5` |
 | `QUERY_RADIUS_NM` | Radio inicial de consulta y mapa (NM, máximo 250). | `50` |
@@ -401,19 +428,23 @@ La interfaz usa **[Bootstrap 5](https://getbootstrap.com/)** (solo el CSS) y **[
 
 ## API y WebSocket
 
-Todas las rutas exigen sesión, salvo `csrf` y `login`. Sin sesión responden **401**; si el usuario no es administrador, **403**. Los pedidos que modifican algo llevan el encabezado `X-CSRFToken`.
+Todas las rutas exigen sesión, salvo `csrf`, `login`, `guest` y `options`. Un visitante solo tiene acceso a `me` y al WebSocket: el resto le responde 401. Sin sesión responden **401**; si el usuario no es administrador, **403**. Los pedidos que modifican algo llevan el encabezado `X-CSRFToken`.
 
 | Método y ruta | Descripción | Rol |
 |---|---|---|
 | `GET /api/auth/csrf/` | Entrega la cookie CSRF. | — |
 | `POST /api/auth/login/` | `{username, password}`. Máximo 10 intentos por minuto por usuario. | — |
+| `GET /api/auth/options/` | `{guest_access}`: si hoy se puede entrar como visitante. | — |
+| `POST /api/auth/guest/` | Entra como visitante (sin cuenta). **403** si el acceso de visitantes no está habilitado. Máximo 20 por minuto por IP. | — |
 | `POST /api/auth/logout/` | Cierra la sesión. | Con sesión |
-| `GET /api/auth/me/` | Usuario actual y su rol. | Con sesión |
+| `GET /api/auth/me/` | Usuario actual y su rol (`guest` para un visitante, con `is_guest: true`). | Con sesión o visitante |
 | `GET, POST /api/users/` | Listar y crear usuarios. | Admin |
 | `GET, PATCH /api/users/{id}/` | Ver y editar (rol, contraseña, `is_active`). | Admin |
 | `GET, PUT, PATCH /api/config/` | Configuración (el token se devuelve enmascarado). | Admin |
 | `POST /api/config/openair/` | Archivo OpenAir (`multipart`, campo `file`): devuelve los campos de la zona **sin guardarlos**. | Admin |
 | `POST /api/config/telegram-test/` | Envía un mensaje de prueba al grupo. | Admin |
+| `GET /api/system/` | Temperatura, memoria, disco y tiempo encendido del equipo, y el ajuste del aviso de temperatura. | Admin |
+| `GET /api/system/version/` | Commit instalado y cuántos cambios hay en GitHub que no tiene (`updates.behind`). | Admin |
 | `GET /api/health/` | Estado del backend. | — |
 
 **WebSocket** `ws://<host>/ws/aircraft/`: solo envía datos del servidor al navegador, en JSON con un campo `type`.

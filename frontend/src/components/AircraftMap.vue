@@ -328,33 +328,17 @@ function syncArea() {
   const first = lastAreaKey === null
   lastAreaKey = areaKey
 
-  const area = applyViewLimits()
-  map.fitBounds(area, { animate: !first })
+  map.fitBounds(coverageBounds(), { animate: !first })
 }
 
-// Lo que se puede ver: el área de cobertura (círculo punteado) más un margen
-// chico. No tiene sentido alejarse más: fuera del círculo no hay aeronaves.
-// El zoom va en saltos enteros, así que a veces la vista mínima es algo más
-// grande que el área.
+// Vista inicial: el área de cobertura (círculo punteado) más un margen chico.
+// El mapa se puede mover y alejar libremente.
 const COVERAGE_MARGIN = 0.15
 
 function coverageBounds() {
   const { zone, query_radius_nm } = props.config
   const sizeM = 2 * query_radius_nm * M_PER_NM * (1 + COVERAGE_MARGIN)
   return L.latLng(zone.lat, zone.lon).toBounds(sizeM)
-}
-
-// Zoom mínimo y desplazamiento limitados al área; se recalcula al cambiar el
-// radio de la consulta o el tamaño de la ventana.
-function applyViewLimits() {
-  if (!map || !props.config) return null
-  const area = coverageBounds()
-  map.setMaxBounds(area)
-  // getBoundsZoom nunca devuelve menos que el minZoom vigente: sin liberarlo
-  // antes, al agrandar el radio el mínimo quedaría trabado en el anterior.
-  map.options.minZoom = 0
-  map.setMinZoom(map.getBoundsZoom(area, false))
-  return area
 }
 
 onMounted(() => {
@@ -364,6 +348,13 @@ onMounted(() => {
     zoomControl: true,
     worldCopyJump: false,
     maxBoundsViscosity: 1.0,
+    // Libre, pero sin alejarse tanto que el mundo quede más chico que la pantalla
+    // ni pasarse de los polos (ahí no hay mapa).
+    minZoom: 4,
+    maxBounds: [
+      [-85, -540],
+      [85, 540],
+    ],
     rotate: true,
     rotateControl: false, // se usa la rosa de los vientos propia
     touchRotate: true, // giro con dos dedos
@@ -396,7 +387,6 @@ onMounted(() => {
     }
   })
   map.on('click', () => emit('select', null))
-  map.on('resize', applyViewLimits)
 
   if (props.config) syncArea()
   else map.setView([-35.11, -58.73], 9)

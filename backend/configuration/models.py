@@ -10,6 +10,11 @@ from monitor.adsbfi import MAX_RADIUS_NM as ADSBFI_MAX_RADIUS_NM
 # con la separación mínima entre consultas del monitor (MIN_REQUEST_GAP_S).
 MIN_POLL_INTERVAL_S = 2
 
+# Límites para la temperatura del aviso de calor del equipo (Raspberry Pi:
+# baja la velocidad a 80 °C y se apaga a 85 °C).
+MIN_TEMP_ALERT_C = 40
+MAX_TEMP_ALERT_C = 95
+
 
 def validate_positive(value):
     if value is None or value <= 0:
@@ -76,6 +81,16 @@ class SystemConfig(models.Model):
     )
     # Aviso de mantenimiento para todos los usuarios; vacío = sin aviso.
     maintenance_message = models.CharField("aviso de mantenimiento", max_length=300, blank=True, default="")
+    # Botón «Entrar como visitante» en el login. Solo vale si además el .env
+    # lo permite (GUEST_ACCESS_ENABLED); ver guest_access_enabled.
+    guest_access = models.BooleanField("acceso de visitantes", default=False)
+    # Aviso por Telegram cuando el equipo se calienta (ver monitor.system).
+    temp_alert_enabled = models.BooleanField("aviso de temperatura", default=False)
+    temp_alert_threshold_c = models.FloatField(
+        "temperatura límite (°C)",
+        default=75,
+        validators=[MinValueValidator(MIN_TEMP_ALERT_C), MaxValueValidator(MAX_TEMP_ALERT_C)],
+    )
     updated_at = models.DateTimeField("última modificación", auto_now=True)
 
     class Meta:
@@ -92,6 +107,11 @@ class SystemConfig(models.Model):
     @property
     def telegram_enabled(self):
         return bool(self.telegram_bot_token and self.telegram_chat_id)
+
+    @property
+    def guest_access_enabled(self):
+        """Si ahora se puede entrar como visitante: lo permiten el .env y la configuración."""
+        return settings.GUEST_ACCESS_ALLOWED and self.guest_access
 
     def clean(self):
         errors = {}
