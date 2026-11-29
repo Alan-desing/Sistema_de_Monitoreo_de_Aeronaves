@@ -27,7 +27,7 @@ def env_number(name, default, cast=float):
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = env_bool("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
-CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5173")
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "https://localhost:5173")
 # Dirección pública de la web, para el enlace "Ver en el mapa" de las alertas de
 # Telegram. Si no se define, se usa la ÚLTIMA dirección https de los orígenes CSRF:
 # las copias por país heredan la lista de Argentina y agregan la propia al final.
